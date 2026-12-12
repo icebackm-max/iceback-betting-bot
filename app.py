@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import math
 import os
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -58,6 +60,9 @@ app = FastAPI(title=APP_NAME, version="0.1.0", description="Evidence-led footbal
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 signer = URLSafeSerializer(SECRET_KEY, salt="iceback-vip")
+SCAN_COOLDOWN_SECONDS = 600
+_scan_lock = asyncio.Lock()
+_last_scan_at = 0.0
 
 def poisson(lam: float, goals: int) -> float:
     return math.exp(-lam) * (lam ** goals) / math.factorial(goals)
@@ -192,7 +197,13 @@ async def sync_fixtures(x_admin_key: str | None = Header(default=None)):
     if not API_KEY:
         raise HTTPException(status_code=503, detail="Set API_FOOTBALL_KEY in Render environment variables.")
     today = date.today()
-    days = [today - timedelta(days=i) for i in range(LOOKBACK, -LOOKAHEAD - 1, -1)]
+    # Collect history once; subsequent scans refresh only upcoming dates to conserve API quota.
+    with SessionLocal() as check_db:
+        has_history = check_db.query(Fixture).count() > 0
+    if has_history:
+        days = [today + timedelta(days=i) for i in range(0, LOOKAHEAD + 1)]
+    else:
+        days = [today - timedelta(days=i) for i in range(LOOKBACK, -LOOKAHEAD - 1, -1)]
     inserted = updated = 0
     try:
         provider_rows = []
@@ -225,6 +236,44 @@ async def sync_fixtures(x_admin_key: str | None = Header(default=None)):
     except (httpx.HTTPError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=f"Football data sync failed: {str(exc)[:180]}")
     return {"status": "ok", "inserted": inserted, "updated": updated, "provider_records": len(provider_rows)}
+
+@app.post("/api/scan")
+async def scan_now():
+    """Refresh fixtures and return upcoming fixtures ranked by model estimate."""
+    global _last_scan_at
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="Add API_FOOTBALL_KEY in Render before scanning.")
+    if not ADMIN_KEY:
+        raise HTTPException(status_code=503, detail="Add ADMIN_API_KEY in Render before scanning.")
+    async with _scan_lock:
+        now_mono = time.monotonic()
+        remaining = SCAN_COOLDOWN_SECONDS - (now_mono - _last_scan_at)
+        if remaining > 0:
+            raise HTTPException(status_code=429, detail=f"Scanner cooling down. Try again in about {int(remaining / 60) + 1} minute(s).")
+        sync_result = await sync_fixtures(x_admin_key=ADMIN_KEY)
+        _last_scan_at = time.monotonic()
+    with SessionLocal() as db:
+        now = datetime.now(timezone.utc)
+        fixtures = db.scalars(select(Fixture).where(Fixture.kickoff >= now).order_by(Fixture.kickoff).limit(500)).all()
+        ranked = [make_prediction(db, fixture) for fixture in fixtures]
+        ranked.sort(key=lambda item: (item["probability"], item["sample_matches"]), reverse=True)
+        for index, item in enumerate(ranked, start=1):
+            item["rank"] = index
+            if item["sample_matches"] < 5:
+                item["risk_level"] = "High uncertainty"
+            elif item["probability"] >= 70 and item["sample_matches"] >= 8:
+                item["risk_level"] = "Lower model uncertainty"
+            else:
+                item["risk_level"] = "Moderate uncertainty"
+        return {
+            "status": "ok",
+            "scanned_at": datetime.now(timezone.utc).isoformat(),
+            "fixtures_scanned": len(ranked),
+            "qualified_signals": sum(1 for item in ranked if item["signal"]),
+            "sync": sync_result,
+            "signals": ranked,
+            "notice": "Model estimates only. Risk labels describe data uncertainty, not betting safety."
+        }
 
 @app.get("/api/stats")
 def stats():
