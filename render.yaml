@@ -1,0 +1,38 @@
+databases:
+  - name: iceback-football-db
+    databaseName: iceback_football
+    user: iceback
+    plan: basic-256mb
+
+services:
+  - type: web
+    name: iceback-football-ai
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: iceback-football-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: VIP_ACCESS_CODE
+        sync: false
+      - key: API_FOOTBALL_KEY
+        sync: false
+      - key: API_FOOTBALL_BASE_URL
+        value: https://v3.football.api-sports.io
+      - key: DATA_LOOKBACK_DAYS
+        value: "30"
+      - key: DATA_LOOKAHEAD_DAYS
+        value: "7"
+      - key: MIN_SIGNAL_PROBABILITY
+        value: "0.60"
