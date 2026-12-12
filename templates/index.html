@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b12">
+  <title>{{ brand }}</title><link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span class="logo">IB</span><span>ICEBACK <small>FOOTBALL AI</small></span></a><nav><a href="#signals">Signals</a><a href="#method">How it works</a><a href="#vip">VIP</a></nav><span class="live"><i></i> ANALYTICS</span></header>
+<main>
+<section class="hero">
+  <div><p class="eyebrow">WORLDWIDE FOOTBALL INTELLIGENCE</p><h1>Read the game.<br><em>Respect the data.</em></h1>
+  <p class="sub">Evidence-led match probabilities, transparent reasoning and tracked results. No fabricated tips. No “guaranteed” or fixed-match claims.</p>
+  <a class="primary" href="#signals">Explore signals <b>↗</b></a></div>
+  <div class="hero-panel"><div class="panel-head"><span>MODEL STATUS</span><span class="status">● ONLINE</span></div><div class="big-stat">{{ total }}<small>fixtures stored</small></div><div class="metrics"><div><strong>{{ finished }}</strong><span>completed results</span></div><div><strong>{{ minimum }}%</strong><span>signal threshold</span></div></div><div class="bar"><i></i></div><p class="muted">Updated view · {{ now }}</p></div>
+</section>
+<section class="stats-row"><div><b>01</b><span>Global fixtures</span></div><div><b>02</b><span>Poisson goal model</span></div><div><b>03</b><span>Probability-led signals</span></div><div><b>04</b><span>Tracked, not promised</span></div></section>
+<section id="signals" class="section"><div class="section-title"><div><p class="eyebrow">MATCH INTELLIGENCE</p><h2>Today's signal board</h2></div><span class="pill">FREE + VIP</span></div>
+{% if not api_ready %}<div class="notice"><b>Data provider not connected yet.</b><br>Add your API-Football key in Render as <code>API_FOOTBALL_KEY</code>, then trigger a sync using the protected <code>POST /api/sync</code> endpoint. No sample fixtures or invented picks are displayed.</div>{% elif not predictions %}<div class="empty"><div class="empty-icon">◎</div><h3>No qualified signals yet</h3><p>Sync fixtures and allow the model to collect enough recent results. The system deliberately shows no pick when evidence is insufficient.</p></div>{% else %}
+<div class="cards">{% for p in predictions %}<article class="match-card"><div class="match-meta"><span>{{ p.league }} · {{ p.country }}</span><span>{{ p.kickoff[:16].replace('T',' ') }} UTC</span></div><h3>{{ p.home }} <small>vs</small> {{ p.away }}</h3><div class="pick"><span>MODEL LEAN</span><b>{{ p.market }}</b><strong>{{ p.probability }}%</strong></div><div class="match-foot"><span>{{ p.data_quality }} data · {{ p.sample_matches }} recent games</span>{% if p.signal %}<span class="tag">QUALIFIED</span>{% else %}<span class="tag muted-tag">WATCH</span>{% endif %}</div><p class="tiny">xG estimate: {{ p.home_xg }} – {{ p.away_xg }} · Model probability, not a guarantee.</p></article>{% endfor %}</div>{% endif %}
+</section>
+<section id="method" class="section method"><p class="eyebrow">TRANSPARENCY FIRST</p><h2>How ICEBACK evaluates a match</h2><div class="method-grid"><div><b>01 / DATA</b><h3>Recent results</h3><p>Uses stored completed fixtures and each team's recent scoring and conceding record.</p></div><div><b>02 / MODEL</b><h3>Goal probabilities</h3><p>A Poisson model estimates likely goals and derives 1X2, goals and BTTS probabilities.</p></div><div><b>03 / FILTER</b><h3>Evidence threshold</h3><p>Low-sample matches are withheld from qualified signals instead of being dressed up as safe bets.</p></div><div><b>04 / REVIEW</b><h3>Track every outcome</h3><p>Future releases will add settled-pick history, calibration, ROI and model version comparisons.</p></div></div></section>
+<section id="vip" class="vip"><div><p class="eyebrow">MEMBERS AREA</p><h2>ICEBACK <em>VIP</em></h2><p>VIP mode unlocks the full model board, including watchlist fixtures and additional market breakdowns. Membership codes are issued by the site administrator during this beta.</p>{% if vip %}<span class="tag">VIP ACCESS ACTIVE</span><form method="post" action="/vip/logout"><button class="secondary">Sign out of VIP</button></form>{% else %}<form method="post" action="/vip/activate" class="vip-form"><input type="password" name="code" placeholder="Enter your VIP access code" required><button class="primary">Unlock VIP</button></form>{% endif %}</div><div class="vip-mark">VIP<span>ICEBACK</span></div></section>
+</main>
+<footer><span>© {{ brand }} · Independent football analytics</span><span>Bet responsibly. 18+ only. No outcome is guaranteed.</span></footer>
+</body></html>
